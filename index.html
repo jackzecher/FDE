@@ -1,0 +1,1317 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>USMC Modernized FDE Capability Lifecycle - 5-Layer Architecture</title>
+    <script crossorigin src=https://unpkg.com/react@18/umd/react.production.min.js></script>
+    <script crossorigin src=https://unpkg.com/react-dom@18/umd/react-dom.production.min.js></script>
+    <script src=https://unpkg.com/@babel/standalone/babel.min.js></script>
+    <script src=https://cdn.tailwindcss.com></script>
+    <script src=https://unpkg.com/lucide@latest></script>
+    <script src=https://cdnjs.cloudflare.com/ajax/libs/dagre/0.8.5/dagre.min.js></script>
+    <link href=https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;700&display=swap rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        usmc: {
+                            red: '#cc0000',
+                            dark: '#0a0a0c',
+                            panel: '#16161a',
+                            border: '#3f3f4e',
+                            accent: '#d4af37',
+                            muted: '#8b8b9f',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #1d1d24;
+            color: #f3f4f6;
+            margin: 0;
+            overflow-x: hidden;
+        }
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: #0a0a0c; }
+        ::-webkit-scrollbar-thumb { background: #3f3f4e; border-radius: 4px; }
+        .scrollbar-hide::-webkit-scrollbar { display: none; }
+        .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
+        
+        .grab-cursor { cursor: grab; }
+        .grab-cursor:active { cursor: grabbing; }
+ 
+        .blueprint-bg {
+            /* Grid removed, keeping edge shadows */
+            box-shadow: inset 0 0 120px rgba(0,0,0,0.95);
+        }
+ 
+        .cluster-box {
+            position: absolute;
+            border: 1px dashed #4b4b5c;
+            background: rgba(22, 22, 26, 0.4);
+            border-radius: 8px;
+            z-index: 5;
+            pointer-events: none;
+            box-shadow: inset 0 0 30px rgba(0,0,0,0.3);
+            transition: top 0.34s cubic-bezier(0.22, 1, 0.36, 1), left 0.34s cubic-bezier(0.22, 1, 0.36, 1), width 0.34s cubic-bezier(0.22, 1, 0.36, 1), height 0.34s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.28s ease;
+        }
+        .cluster-label {
+            position: absolute;
+            top: 0;
+            left: 8px;
+            transform: translateY(-50%);
+            background: #0a0a0c;
+            padding: 0 8px;
+            font-weight: 700;
+            color: #8b8b9f;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+        .cluster-label-top { font-size: 11px; color: #8b8b9f; }
+        .cluster-label-nested { font-size: 9px; }
+ 
+ 
+        .node-base {
+            position: absolute;
+            background: rgba(12, 12, 16, 0.95);
+            backdrop-filter: blur(4px);
+            border: 1px solid rgba(255,255,255,0.05);
+            display: flex;
+            align-items: center;
+            padding: 0 12px;
+            cursor: pointer;
+            transition: top 0.34s cubic-bezier(0.22, 1, 0.36, 1), left 0.34s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.28s ease, filter 0.28s ease, transform 0.2s ease-out, box-shadow 0.2s ease-out;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.5);
+            z-index: 10;
+        }
+        .node-base:hover, .node-active {
+            transform: translateY(-2px);
+            z-index: 20;
+            box-shadow: 0 8px 12px -2px rgba(0, 0, 0, 0.8), 0 0 0 1px var(--node-color);
+        }
+        .node-active {
+            background: linear-gradient(135deg, rgba(20,20,30,0.95), rgba(10,10,15,0.95));
+        }
+        .legend-node.node-base:hover:not(.node-active) {
+            transform: none;
+            z-index: 10;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.5);
+        }
+        .node-indicator {
+            width: 2px;
+            height: 100%;
+            position: absolute;
+            left: 0;
+            top: 0;
+            background: var(--node-color);
+        }
+        .node-text {
+            margin-left: 24px;
+            font-size: 11px;
+            font-weight: 600;
+            letter-spacing: 0.02em;
+            color: #e5e7eb;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .node-icon {
+            position: absolute;
+            left: 12px;
+            top: 50%;
+            transform: translateY(-50%);
+            color: var(--node-color);
+            opacity: 0.8;
+        }
+        .type-foundation { --node-color: #0369a1; border-radius: 2px; background: rgba(10, 25, 35, 0.95); }
+        .type-proc       { --node-color: #6d28d9; border-radius: 2px; background: rgba(25, 15, 40, 0.95); }
+        .type-artifact   { --node-color: #a16207; border-radius: 2px; background: rgba(30, 25, 5, 0.95); }
+        .type-out        { --node-color: #047857; border-radius: 2px; background: rgba(10, 30, 20, 0.95); }
+        .type-pathway    { --node-color: #c2410c; border-radius: 2px; background: rgba(35, 20, 10, 0.95); }
+        .type-final      { --node-color: #b45309; border-radius: 2px; background: rgba(30, 25, 10, 0.95); }
+        .type-intel      { --node-color: #ef4444; border-radius: 2px; background: rgba(40, 15, 15, 0.95); }
+ 
+        .type-inactive {
+            opacity: 0.4;
+            filter: grayscale(0.8);
+            border-color: rgba(255,255,255,0.02);
+        }
+        .type-inactive .node-indicator { opacity: 0.3; }
+ 
+ 
+        .edge-path {
+            fill: none;
+            stroke-width: 1.2;
+            transition: stroke 0.3s ease, stroke-width 0.3s ease, filter 0.3s ease, opacity 0.28s ease;
+        }
+        .edge-standard { stroke: #3f3f4e; }
+        .edge-active { stroke: #a8a29e; stroke-width: 1.2; }
+        .edge-hover-std { stroke: #d4af37 !important; stroke-width: 2 !important; filter: drop-shadow(0 0 3px rgba(212,175,55,0.8)); z-index: 100; }
+        
+        .edge-intel { stroke: #450a0a; stroke-width: 1.4; stroke-dasharray: 4, 2; opacity: 0.5; }
+        .edge-intel-active { stroke: #7f1d1d; stroke-width: 1.4; stroke-dasharray: 4, 2; opacity: 0.8; }
+        .edge-hover-intel { stroke: #ef4444 !important; stroke-width: 2.5 !important; stroke-dasharray: none !important; filter: drop-shadow(0 0 5px rgba(239,68,68,0.9)) !important; z-index: 100; opacity: 1 !important; }
+ 
+        .intel-hidden {
+            opacity: 0 !important;
+            pointer-events: none !important;
+            transition: opacity 0.3s ease;
+        }
+ 
+        /* LAYER 1: Background Lanes */
+        .flow-lane-strip {
+            position: absolute;
+            left: 0;
+            pointer-events: none;
+            z-index: 1;
+            /* Switched to solid lines matching the 0.06 opacity of the labels */
+            border-top: 1px solid rgba(255, 255, 255, 0.06);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+            overflow: hidden;
+            transition: opacity 0.3s ease;
+        }
+        .flow-lane-band {
+            position: relative;
+            height: 12.5%;
+            background: linear-gradient(90deg, rgba(148, 163, 184, 0.05) 0%, rgba(148, 163, 184, 0.01) 100%);
+        }
+        .flow-lane-divider {
+            position: absolute;
+            left: 0;
+            right: 0;
+            bottom: -1px;
+            height: 0px;
+            /* Switched to solid line matching the 0.06 opacity of the labels */
+            border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+            z-index: 2;
+        }
+        .flow-lane-band:last-child .flow-lane-divider { display: none; }
+ 
+        /* LAYER 3: Portfolio Labels */
+        .portfolio-label-column {
+            position: sticky;
+            left: 0;
+            z-index: 45;
+            /* Stretches the fade: Starts completely transparent at 100%, slowly darkens to 0.4 at 80%, then reaches full dark at 60% */
+            background: linear-gradient(90deg, rgba(10,10,12,0.98) 60%, rgba(10,10,12,0.40) 80%, rgba(10,10,12,0) 100%);
+            
+            /* A mask elegantly fades the blur effect itself, preventing a hard blur line on the right edge */
+            -webkit-backdrop-filter: blur(4px);
+            backdrop-filter: blur(4px);
+            -webkit-mask-image: linear-gradient(90deg, black 60%, black 80%, transparent 100%);
+            mask-image: linear-gradient(90deg, black 60%, black 80%, transparent 100%);
+ 
+            border-top: 1px solid transparent;
+            border-bottom: 1px solid transparent;
+            transition: opacity 0.3s ease, top 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+ 
+ 
+ 
+ 
+        .portfolio-label-title {
+            position: absolute;
+            left: 8px;
+            top: 0;
+            width: 34px;
+            height: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            writing-mode: vertical-rl;
+            transform: rotate(180deg);
+            font-size: 11px;
+            line-height: 1;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.18em;
+            color: rgba(212, 175, 55, 0.85); /* Restored original gold/yellow hue */
+            white-space: nowrap;
+            text-align: center;
+            text-shadow: 0 2px 4px rgba(0,0,0,0.5);
+        }
+ 
+        .portfolio-label-row {
+            height: 12.5%;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding-left: 60px;
+            padding-right: 14px;
+            font-size: 10px;
+            line-height: 1.15;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            color: rgba(229, 231, 235, 0.9);
+            background: linear-gradient(90deg, rgba(148, 163, 184, 0.15) 0%, rgba(148, 163, 184, 0.05) 80%, rgba(148, 163, 184, 0) 100%);
+            
+            /* Replaced box-shadow with a gradient border-image that fades to transparent on the right */
+            border-bottom: 1px solid;
+            border-image: linear-gradient(90deg, rgba(255, 255, 255, 0.06) 0%, rgba(255, 255, 255, 0.06) 60%, rgba(255, 255, 255, 0) 100%) 1;
+            /* Added a left border to replace the 'inset' shadow we removed */
+            border-left: 1px solid rgba(255, 255, 255, 0.05);
+            
+            text-shadow: 0 1px 2px rgba(0,0,0,0.8);
+        }
+ 
+ 
+        .layer-title {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 10px;
+            line-height: 1;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.18em;
+            color: rgba(212, 175, 55, 0.72);
+            padding-left: 2px;
+        }
+ 
+        /* XML Data Layer */
+        .function-layer-panel {
+            position: relative;
+            width: 100%;
+            height: 220px;
+            background: #0a0a0c;
+            border: 1px solid rgba(63, 63, 78, 0.5);
+            border-radius: 4px;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.65);
+            overflow: hidden;
+            transition: border-color 0.3s ease;
+        }
+        .function-layer-header {
+            height: 32px;
+            display: flex;
+            align-items: center;
+            padding: 0 14px;
+            border-bottom: 1px solid rgba(63, 63, 78, 0.45);
+            background: linear-gradient(90deg, rgba(18,18,22,0.96), rgba(12,12,16,0.78));
+        }
+        .function-layer-body {
+            position: relative;
+            height: calc(100% - 32px);
+            overflow: hidden;
+        }
+ 
+        /* Tooltips */
+        .popover-tooltip {
+            position: absolute;
+            background: #0f0f13;
+            border: 1px solid var(--node-color);
+            padding: 16px;
+            width: 360px;
+            z-index: 100;
+            box-shadow: 0 25px 50px rgba(0,0,0,0.9), inset 0 1px 0 rgba(255,255,255,0.1);
+            color: #e5e7eb;
+            animation: slideUp 0.15s ease-out forwards;
+            max-width: calc(100vw - 32px);
+            border-radius: 6px;
+        }
+        .popover-tooltip::before {
+            content: '';
+            position: absolute;
+            top: -6px;
+            left: 50%;
+            transform: translateX(-50%);
+            border-width: 0 6px 6px 6px;
+            border-style: solid;
+            border-color: transparent transparent var(--node-color) transparent;
+        }
+        .popover-tooltip::after {
+            content: '';
+            position: absolute;
+            top: -5px;
+            left: 50%;
+            transform: translateX(-50%);
+            border-width: 0 5px 5px 5px;
+            border-style: solid;
+            border-color: transparent transparent #0f0f13 transparent;
+        }
+        .popover-field-label {
+            font-size: 10px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.12em;
+            display: block;
+            margin-bottom: 4px;
+        }
+ 
+        /* LAYER 4: Minimap Overlay */
+        .minimap-container {
+            position: relative;
+            background: rgba(10, 10, 12, 0.95);
+            border: 1px solid #3f3f4e;
+            border-radius: 2px; /* Decreased rounding to perfectly match the process shapes */
+            overflow: hidden;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.8), inset 0 0 10px rgba(0,0,0,0.5);
+            cursor: pointer;
+            pointer-events: auto;
+            transition: opacity 0.3s ease;
+        }
+ 
+        .minimap-node {
+            position: absolute;
+            background: #4b4b5c;
+            border-radius: 1px;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.5);
+        }
+        .minimap-node-intel { background: #9f1239; }
+        .minimap-viewport {
+            position: absolute;
+            top: 0;
+            height: 100%;
+            border: 1px solid #d4af37;
+            background: rgba(212, 175, 55, 0.15);
+            pointer-events: none;
+            transition: left 0.1s ease-out;
+            box-shadow: 0 0 10px rgba(212, 175, 55, 0.2);
+        }
+ 
+        /* LAYER 5: Overlays Control Panel custom switches */
+        .toggle-checkbox:checked {
+            right: 0;
+            border-color: #ef4444;
+        }
+        .toggle-checkbox:checked + .toggle-label {
+            background-color: #ef4444;
+        }
+ 
+        @keyframes slideUp {
+            from { opacity: 0; transform: translateY(10px) translateX(-50%); }
+            to { opacity: 1; transform: translateY(0) translateX(-50%); }
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+    <div id="root" class="flex-1 flex flex-col"></div>
+ 
+    <script type="text/babel">
+        const NODE_HEIGHT = 25; 
+ 
+        const measureContext = document.createElement('canvas').getContext('2d');
+        const getDynamicWidth = (text) => {
+            measureContext.font = '700 11px Inter, sans-serif';
+            const textWidth = measureContext.measureText(text).width;
+            return Math.ceil(textWidth + 65);
+        };
+ 
+        const NODE_THEMES = {
+            foundation: { class: 'type-foundation', icon: 'Database', color: '#0369a1' },
+            proc: { class: 'type-proc', icon: 'Workflow', color: '#6d28d9' },
+            artifact: { class: 'type-artifact', icon: 'FileText', color: '#a16207' },
+            out: { class: 'type-out', icon: 'CheckCircle', color: '#047857' },
+            pathway: { class: 'type-pathway', icon: 'GitBranch', color: '#c2410c' },
+            final: { class: 'type-final', icon: 'Flag', color: '#b45309' },
+            intel: { class: 'type-intel', icon: 'Radar', color: '#ef4444' }
+        };
+ 
+ 
+        const NODE_TYPE_LABELS = {
+            foundation: 'Foundation', proc: 'Process', artifact: 'Artifact',
+            out: 'Output', pathway: 'Pathway', final: 'Final', intel: 'Intel Support'
+        };
+ 
+        const getNodeTheme = (type) => NODE_THEMES[type] || NODE_THEMES.foundation;
+        const getNodeTypeLabel = (type) => NODE_TYPE_LABELS[type] || 'Foundation';
+ 
+        const renderPath = (points, sourceNode, targetNode) => {
+            if (!points || points.length === 0) return '';
+            
+            if (sourceNode.type === 'intel') {
+                const startX = sourceNode.x;
+                const startY = sourceNode.y + (sourceNode.height / 2);
+                const endX = targetNode.x - (targetNode.width / 2) + 11;
+                const endY = targetNode.y - (targetNode.height / 2);
+                
+                const verticalDistance = endY - startY;
+                const dynamicDrop = verticalDistance / 2;
+                return `M ${startX} ${startY} C ${startX} ${startY + dynamicDrop}, ${endX} ${endY - dynamicDrop}, ${endX} ${endY}`;
+            }
+ 
+            const p = [...points];
+            p[0] = { x: sourceNode.x + (sourceNode.width / 2), y: sourceNode.y };
+            if (p.length > 1) p[1].y = sourceNode.y;
+            p[p.length - 1] = { x: targetNode.x - (targetNode.width / 2), y: targetNode.y };
+            if (p.length > 2) p[p.length - 2].y = targetNode.y;
+            
+            let path = `M ${p[0].x} ${p[0].y}`;
+            if (p.length === 2) {
+                const dx = p[1].x - p[0].x;
+                path += ` C ${p[0].x + dx * 0.4} ${p[0].y}, ${p[1].x - dx * 0.4} ${p[1].y}, ${p[1].x} ${p[1].y}`;
+            } else {
+                const radius = 12;
+                for (let i = 1; i < p.length - 1; i++) {
+                    const p0 = p[i-1]; const p1 = p[i]; const p2 = p[i+1];
+                    const dx0 = p0.x - p1.x; const dy0 = p0.y - p1.y;
+                    const len0 = Math.sqrt(dx0*dx0 + dy0*dy0) || 1;
+                    const dx2 = p2.x - p1.x; const dy2 = p2.y - p1.y;
+                    const len2 = Math.sqrt(dx2*dx2 + dy2*dy2) || 1;
+                    
+                    const r = Math.min(radius, len0/2, len2/2);
+                    const q0x = p1.x + (dx0 / len0) * r; const q0y = p1.y + (dy0 / len0) * r;
+                    const q2x = p1.x + (dx2 / len2) * r; const q2y = p1.y + (dy2 / len2) * r;
+                    
+                    path += ` L ${q0x} ${q0y} Q ${p1.x} ${p1.y} ${q2x} ${q2y}`;
+                }
+                path += ` L ${p[p.length-1].x} ${p[p.length-1].y}`;
+            }
+            return path;
+        };
+ 
+        const phases = [
+            { id: "design", title: "Design", subtitle: "Establish Aimpoint", icon: "Target", desc: "Establishing an authoritative blueprint for the future force." },
+            { id: "development", title: "Development", subtitle: "Engineer & Integrate", icon: "Cpu", desc: "Formal crosswalk bridging Design to Development via Mission Threads." },
+            { id: "solutions", title: "Solutions", subtitle: "Analyze & Identify", icon: "Search", desc: "Unified workflow integrating solutions across all time horizons." },
+            { id: "resourcing", title: "Resourcing", subtitle: "Align Investment", icon: "Landmark", desc: "Translating vision into a stable, capital-informed Strategic Investment Plan." },
+            { id: "acquisition", title: "Acquisition", subtitle: "Execute & Deliver", icon: "Rocket", desc: "Executing frameworks and CTC decisions to accelerate delivery." }
+        ];
+ 
+        const rawGroups = [
+            { id: 'group_guidance', label: 'Strategic & Planning Guidance' },
+            { id: 'group_env', label: 'Environmental & Threat' },
+            { id: 'group_fdb', label: 'Force Design Blueprint Development' },
+            { id: 'group_gaps', label: 'Gap Analysis and Validation' },
+            { id: 'group_baseline', label: 'Capability Baseline', parent: 'group_gaps' },
+            { id: 'group_material', label: 'Material Solutions' }
+        ];
+ 
+        const rawNodes = [
+            { id: 'i0', label: 'NCIP-MC', type: 'proc', phase: 0, lead: 'HQMC / CD&I', description: 'Naval Campaigning and Integration Process events and directives.', purpose: 'Ensures USMC capability design is integrated with broader Department of the Navy (DoN) campaigning strategies from inception.' },
+            { id: 'i1', label: 'Strategic Guidance', type: 'foundation', phase: 0, lead: 'ACMC / HQMC', parent: 'group_guidance', description: 'Service-level reform initiatives and enterprise direction provide the institutional frame for the modernized FDE process.', purpose: 'Provides institutional direction for how the modernized Force Development Enterprise should operate once implemented.' },
+            { id: 'i2', label: 'Joint Warfighting Concept', type: 'foundation', phase: 0, lead: '[Missing]', parent: 'group_guidance', description: '[Missing]', purpose: 'Aligns force design to the broader Joint Force context when supported by joint-force planning guidance.' },
+            { id: 'i3', label: "CMC's Planning Guidance", type: 'foundation', phase: 0, lead: '[Missing]', parent: 'group_guidance', description: '[Missing]', purpose: 'Provides Service-level planning direction for force design when supported by Commandant guidance.' },
+            { id: 'i4', label: 'Future Operating Env', type: 'foundation', phase: 0, lead: 'CD&I', parent: 'group_env', description: 'Future threats, evolving battlefield conditions, emerging technologies, and complex warfighting challenges that shape the future force.', purpose: 'Grounds the Force Design Blueprint in the projected operational environment and the threats the future force must defeat.' },
+            { id: 'i5', label: 'Joint Operational Problems', type: 'foundation', phase: 0, lead: 'CD&I', parent: 'group_env', description: 'Operational problem statements defined in Force Design and used to frame capability priorities.', purpose: 'Focuses prioritization on integrated contribution to the operational problems the future force must solve.' },
+            { id: 'i6', label: 'Future Tech Trend Analysis', type: 'foundation', phase: 0, lead: 'CD&I', parent: 'group_env', description: 'Emerging technology, S&T, experimentation, industry insight, and commercial solution awareness relevant to future capability development.', purpose: 'Helps CPMs and acquisition professionals understand technology opportunities and risks before solution selection.' },
+            { id: 'p1', label: 'Develop Operating Concepts', type: 'proc', phase: 0, lead: 'CD&I', parent: 'group_fdb', description: 'Process for turning strategic, environmental, scenario, and employment context into operating concepts and related design products.', purpose: 'Creates the conceptual material that feeds the Force Design Blueprint, Mission Threads, and Warfighting System Architecture.' },
+            { id: 'a1', label: 'Objective Force Attributes', type: 'artifact', phase: 0, lead: 'MCWL', parent: 'group_fdb', description: 'Essential overarching characteristics and traits the future force must possess.', purpose: 'Forms the conceptual foundation of the Warfighting System Architecture.' },
+            { id: 'a2', label: 'Scenarios/CONOPs/CONEMPs', type: 'artifact', phase: 0, lead: 'MCWL', parent: 'group_fdb', description: 'Operational context products used to study future force employment and inform mission-thread development.', purpose: 'Provides studied operational context for Mission Threads and the Warfighting System Architecture.' },
+            { id: 'a3', label: 'Mission Threads/OV-1s', type: 'artifact', phase: 0, lead: 'MCWL', parent: 'group_fdb', description: 'Mission Threads are sequences of end-to-end tasks, activities, and events presented as a mission.', purpose: 'Provides the mission structure later matured into quantified Mission Engineering Threads during the formal crosswalk.' },
+            { id: 'a4', label: 'Warfighting Architecture', type: 'artifact', phase: 0, lead: 'MCWL', parent: 'group_fdb', description: 'Authoritative integrated blueprint for the future force, synthesizing mission architectures into a cohesive system-of-systems.', purpose: 'Ensures the force is technically sound, internally integrated, integrated with the Joint Force, and operationally viable.' },
+            { id: 'fdb', label: 'Force Design Blueprint', type: 'artifact', phase: 0, lead: 'MCWL', parent: 'group_fdb', description: 'Authoritative architecture-centric baseline that drives the entire capability development lifecycle.', purpose: 'Establishes a single unified vision and keeps later functional architectures, portfolio trades, and capability decisions aligned.' },
+            { id: 'hwf', label: 'How We Fight Brief', type: 'out', phase: 0, lead: 'MCWL', parent: 'group_fdb', description: 'Primary visualization and narrative of the Warfighting System Architecture.', purpose: 'Translates the complex integrated blueprint into a clear operational story for shared enterprise understanding.' },
+            { id: 'cfb', label: 'Current Force Baseline', type: 'foundation', phase: 1, lead: '[Missing]', parent: 'group_baseline', description: 'Current force baseline reconciled against the intended future force.', purpose: 'Helps identify capability gaps by comparing the current force against the Force Design Blueprint.' },
+            { id: 'ppom', label: 'Prior POM', type: 'foundation', phase: 1, lead: '[Missing]', parent: 'group_baseline', description: 'Prior-year POM investments reconciled during the formal crosswalk.', purpose: 'Shows the existing investment posture before gaps and development needs are identified.' },
+            { id: 'cross', label: 'Formal Crosswalk', type: 'proc', phase: 1, lead: 'CPMs', decisionPoint: true, parent: 'group_gaps', description: 'Mandated, data-driven process bridging Force Design and Force Development.', purpose: 'Matures conceptual Mission Threads into quantified Mission Engineering Threads and reconciles prior POM investments, current force baseline, and intended future force.' },
+            { id: 'met', label: 'Mission Engineering Threads', type: 'proc', phase: 1, lead: '[Missing]', parent: 'group_gaps', description: 'Detailed Mission Engineering Threads produced by maturing conceptual models through Mission Engineering.', purpose: 'Quantifies system performance and identifies validated capability gaps.' },
+            { id: 'fa', label: 'Functional Architectures', type: 'artifact', phase: 1, lead: '[Missing]', parent: 'group_gaps', description: 'Functional architectures kept aligned with the Force Design Blueprint.', purpose: 'Carries interoperability concepts into technical baselines during Development.' },
+            { id: 'crl', label: 'Capability Req List', type: 'artifact', phase: 1, lead: 'CPMs', parent: 'group_gaps', description: 'Requirements generated during Development from mission, engineering, and gap analysis.', purpose: 'Converts validated capability needs into requirement candidates aligned to the Force Design Blueprint.' },
+            { id: 'ig', label: 'Identify & Prioritize Gaps', type: 'proc', phase: 1, lead: 'CPMs', decisionPoint: true, parent: 'group_gaps', description: 'Process that highlights capability gaps requiring addressal after comparing current force, prior investment, and intended future force.', purpose: 'Moves beyond isolated requirements by tying gaps to architecture-centric portfolio logic and the intended future force.' },
+            { id: 'gl', label: 'Validated Gap List', type: 'out', phase: 1, lead: 'CPMs', parent: 'group_gaps', description: 'Validated capability gaps identified through crosswalk and Mission Engineering activity.', purpose: 'Captures the development output that feeds Solutions analysis.' },
+            { id: 'eor', label: 'Emergent Ops Req', type: 'foundation', phase: 2, lead: 'CPMs', decisionPoint: true, description: 'Rapid or urgent requirement evaluated against the master Force Design Blueprint.', purpose: 'Prevents urgent requirements from derailing the long-term prioritized vision.' },
+            { id: 'idot', label: 'DOTMLPF-P Analysis', type: 'proc', phase: 2, lead: 'CPMs', decisionPoint: true, parent: 'group_material', description: '[Missing]', purpose: 'Screens the solution space across materiel and non-materiel levers when supported by the process map or other doctrine.' },
+            { id: 'sdd', label: 'Solutions Dev Directive', type: 'artifact', phase: 2, lead: '[Missing]', decisionPoint: true, parent: 'group_material', description: '[Missing]', purpose: 'Would convert analysis into directed solution action if supported by the process map.' },
+            { id: 'c1', label: 'Dev / COTS Pathways', type: 'pathway', phase: 2, lead: 'PAE-MC', parent: 'group_material', description: 'Development, commercial solution, buy-before-build, and non-traditional acquisition pathways.', purpose: 'Provides awareness of commercial solutions and enables faster transitions to buy-before-build or other agile pathways.' },
+            { id: 'c3', label: 'S&T / Extant Pathways', type: 'pathway', phase: 2, lead: 'CPMs / PAE-MC', parent: 'group_material', description: 'S&T, experimentation, prototypes, and existing capabilities considered for rapid transition into acquisition pathways.', purpose: 'Bridges experimentation, existing capability options, and deliberate acquisition programs through portfolio integration.' },
+            { id: 'c5', label: 'Non-Material Solutions', type: 'pathway', phase: 2, lead: '[Missing]', parent: 'group_material', description: '[Missing]', purpose: 'Would address gaps through non-materiel levers when supported by DOTMLPF-P analysis or the process map.' },
+            { id: 'sa', label: 'Solutions Analysis', type: 'proc', phase: 2, lead: 'CPMs', decisionPoint: true, parent: 'group_material', description: 'Initial solutions analysis and selection nested with acquisition strategy generation.', purpose: 'Uses matrixed teams across a CPM portfolio to identify the optimal non-traditional or traditional pathway early in the process.' },
+            { id: 'rwsa', label: 'Refined Architecture', type: 'out', phase: 2, lead: 'MCWL', parent: 'group_material', description: 'Architecture refinement resulting from learning, solution selection, and portfolio feedback.', purpose: 'Keeps architecture current after learning, solution selection, and portfolio trades.' },
+            { id: 'fsip', label: 'Formulate SIP', type: 'proc', phase: 3, lead: 'DC P&R / CD&I', decisionPoint: true, description: 'Collaborative development of the Strategic Investment Plan.', purpose: 'Translates architectural vision into a concrete, multi-year investment roadmap.' },
+            { id: 'ar', label: 'Accelerated Resourcing', type: 'pathway', phase: 3, lead: '[Missing]', description: '[Missing]', purpose: '[Missing]' },
+            { id: 'sip', label: 'Strategic Investment Plan', type: 'artifact', phase: 3, lead: 'DC P&R / CD&I', description: 'Long-range, capital-informed, multi-year investment roadmap.', purpose: 'Serves as connective tissue between the conceptual future force and fiscal reality while providing a clear and stable demand signal.' },
+            { id: 'fip', label: 'Force Integration Plan', type: 'artifact', phase: 3, lead: '[Missing]', description: 'Primary resourcing input pairing prioritized solutions with context-providing architectures.', purpose: 'Ensures investments are justified and understood within the broader operational system.' },
+            { id: 'pom', label: 'POM / FIP Execution', type: 'out', phase: 3, lead: 'DC P&R', description: 'The SIP informs the POM and enables portfolio-based funding of integrated systems-of-systems.', purpose: 'Funds integrated systems-of-systems rather than isolated programs.' },
+            { id: 'acq', label: 'Acquisition Strategy', type: 'proc', phase: 4, lead: 'PAE-MC', decisionPoint: true, description: 'Acquisition strategy generated with initial solutions analysis and pathway selection.', purpose: 'Selects and executes the most rapid appropriate acquisition strategy for a given capability.' },
+            { id: 'ctc', label: 'CTC Trades Governance', type: 'proc', phase: 4, lead: 'PAE-MC / CPMs', decisionPoint: true, description: 'Dedicated governance forum for cost, schedule, and performance trades.', purpose: 'Enables prudent risk acceptance and outcome-focused acquisition decisions.' },
+            { id: 'final', label: 'Production & Fielding', type: 'final', phase: 4, lead: 'PAE-MC', description: 'Fielding of integrated capabilities to the Fleet through the modernized FDE process.', purpose: 'Delivers warfighting capability and closes the modernization loop.' },
+            { id: 'int_lra', label: 'Long Range Assessments', type: 'intel', phase: 0, branches: ['LRAB'], description: '10+ year exploratory assessments of adversary concepts, emerging technologies, and innovation trajectories.', purpose: 'Provide early warning of disruptive threats and inform S&T planners before capabilities become obsolete.', analyticCapability: 'Exploratory Futures', focusQuestion: 'What novel operational approaches and technologies in the 10+ year horizon will disrupt the future battlefield?' },
+            { id: 'int_jctb', label: 'Joint-Credible Threat Baselines', type: 'intel', phase: 0, branches: ['CS&TB'], description: 'Intelligence products aligned with Joint Force standards via the Joint Counter-C5ISRT Initiative.', purpose: 'Enable Marine forces to operate seamlessly within joint contested reconnaissance environments.', analyticCapability: 'Joint Integration', focusQuestion: 'How does USMC intelligence on adversary C5ISRT integrate with broader Joint Force baselines?' },
+            { id: 'int_coa', label: 'Adversary COA Development', type: 'intel', phase: 0, branches: ['LRAB', 'WPB', 'GTB'], description: 'Formal creation of feasible adversary courses of action and playbooks against proposed USMC concepts.', purpose: 'Stress-test Marine Corps concepts and validate them against realistic adversary responses.', analyticCapability: 'Adversary COA Development', focusQuestion: 'How will the adversary react to proposed USMC operating concepts?' },
+            { id: 'int_wargame', label: 'Intel Support to Wargaming', type: 'intel', phase: 0, branches: ['LRAB', 'WPB', 'GTB'], description: 'Standing red cell expertise and full wargaming participation from scenario design through adjudication.', purpose: 'Provide realistic, threat-informed opposition to USMC concepts and ensure scenarios reflect threat reality.', analyticCapability: 'Red Teaming Support', focusQuestion: 'How would a thinking, adaptive adversary fight against this USMC plan?' },
+            { id: 'int_ms_params', label: 'Modeling & Sim Parameters', type: 'intel', phase: 1, branches: ['CS&TB', 'GSSB', 'AMSB', 'LSB'], description: 'Translating raw technical intelligence into digital datasets for simulation software and modeling.', purpose: 'Enable capabilities-based assessment, accurate wargaming, and engineering of systems to close specific gaps.', analyticCapability: 'M&S Support', focusQuestion: 'How do we accurately replicate adversary technical performance in digital simulation environments?' },
+            { id: 'int_me', label: 'Intel Support to Mission Engineering', type: 'intel', phase: 1, branches: ['CS&TB', 'GSSB', 'AMSB', 'LSB'], description: 'Direct injection of technical threat data into the engineering models of USMC mission threads.', purpose: 'Support PAE program offices in verifying that designed systems can survive and operate against specific threats.', analyticCapability: 'Mission Engineering', focusQuestion: 'How does adversary technical performance impact the engineering of this specific USMC mission thread?' },
+            { id: 'int_sig', label: 'Signature Analysis', type: 'intel', phase: 1, branches: ['CS&TB'], description: 'Technical analysis of the electromagnetic, physical, and cyber signatures of adversary targeting networks.', purpose: 'Inform Contested Sensing and Targeting concept validation and counter-C5ISRT capabilities.', analyticCapability: 'Signature Analysis', focusQuestion: 'What are the detectable signatures of adversary targeting networks?' },
+            { id: 'int_modules', label: 'Threat Modules / Summaries', type: 'intel', phase: 1, branches: ['CS&TB', 'GSSB', 'AMSB', 'LSB'], description: 'Packaged intelligence products providing technical overviews and parameters of adversary capabilities.', purpose: 'Inform concept validation and define precise capability requirements across the portfolios.', analyticCapability: 'Technical Summaries', focusQuestion: 'What are the key technical parameters of adversary systems relevant to this portfolio?' },
+            { id: 'int_cert', label: 'Threat Certification (ICD/CDD)', type: 'intel', phase: 2, branches: ['CS&TB', 'GSSB', 'AMSB', 'LSB'], description: 'Formal intelligence community validation of the threat environment stated in JCIDS acquisition documents.', purpose: 'Ensure program requirements are legally and doctrinally grounded in validated threat realities.', analyticCapability: 'Requirements Certification', focusQuestion: 'Does this acquisition document accurately reflect the validated threat it intends to counter?' },
+            { id: 'int_volt', label: 'Lifecycle Threat Reports', type: 'intel', phase: 2, branches: ['CS&TB', 'GSSB', 'AMSB', 'LSB'], description: 'Validated Online Lifecycle Threat (VOLT) reports detailing specific system threats according to standardized DoD formats.', purpose: 'Serve as the foundational, authoritative threat document for formal program acquisition and capability development.', analyticCapability: 'Authoritative Baselines', focusQuestion: 'What is the authoritative, validated threat baseline a specific USMC program must be built to defeat?' },
+            { id: 'int_ppp', label: 'Program Protection Planning', type: 'intel', phase: 3, branches: ['CS&TB', 'GSSB', 'AMSB', 'LSB'], description: 'Intelligence support to safeguard USMC acquisition programs from adversary espionage or compromise.', purpose: 'Identify what critical program information must be protected during development and acquisition.', analyticCapability: 'Counterintelligence Support', focusQuestion: 'How is the adversary attempting to compromise or steal data from this specific acquisition program?' },
+            { id: 'int_cip', label: 'Threat Parameter Monitoring', type: 'intel', phase: 3, branches: ['CS&TB', 'GSSB', 'AMSB', 'LSB'], description: 'Continuous tracking of Critical Intelligence Parameters (CIP) that, if changed, would compromise a USMC program.', purpose: 'Alert program managers if a threat evolves beyond a system\'s designed capability.', analyticCapability: 'Continuous Threat Monitoring', focusQuestion: 'Has the adversary altered a specific capability that breaches our program\'s operational threshold?' },
+            { id: 'int_imd', label: 'Intelligence Mission Data', type: 'intel', phase: 4, branches: ['CS&TB', 'GSSB', 'AMSB', 'LSB'], description: 'Highly specific technical data (EW profiles, signatures) loaded directly into USMC systems.', purpose: 'Ensure acquired systems have the necessary intelligence programming to identify and engage threats.', analyticCapability: 'Mission Data Production', focusQuestion: 'What specific technical data parameters do our sensors and weapons need to operate?' },
+            { id: 'int_lmdp', label: 'Lifecycle Data Plan', type: 'intel', phase: 4, branches: ['CS&TB', 'GSSB', 'AMSB', 'LSB'], description: 'Strategic plan detailing how a program will acquire and update its intelligence data over its lifetime.', purpose: 'Support program acquisition and ensure long-term system viability through continuous data sustainment.', analyticCapability: 'Lifecycle Support', focusQuestion: 'How will this program sustain its intelligence data requirements from fielding to divestment?' }
+        ];
+ 
+        const rawEdges = [
+            { source: 'i1', target: 'p1' }, { source: 'i2', target: 'p1' }, { source: 'i3', target: 'p1' }, { source: 'i0', target: 'p1' }, { source: 'i4', target: 'p1' }, { source: 'i5', target: 'p1' }, { source: 'i6', target: 'p1' },
+            { source: 'p1', target: 'a1' }, { source: 'p1', target: 'a2' }, { source: 'p1', target: 'a3' }, { source: 'p1', target: 'a4' },
+            { source: 'a1', target: 'fdb' }, { source: 'a2', target: 'fdb' }, { source: 'a3', target: 'fdb' }, { source: 'a4', target: 'fdb' },
+            { source: 'a4', target: 'hwf' },
+            { source: 'fdb', target: 'cross', minlen: 2 },
+            { source: 'cfb', target: 'cross' }, { source: 'ppom', target: 'cross' },
+            { source: 'cross', target: 'met' },
+            { source: 'met', target: 'crl' }, { source: 'met', target: 'fa' }, { source: 'fa', target: 'ig' }, { source: 'crl', target: 'ig' },
+            { source: 'ig', target: 'gl' },
+            { source: 'gl', target: 'idot', minlen: 2 }, { source: 'eor', target: 'idot' },
+            { source: 'idot', target: 'sdd' },
+            { source: 'sdd', target: 'c1' }, { source: 'sdd', target: 'c3' }, { source: 'sdd', target: 'c5' },
+            { source: 'c1', target: 'sa' }, { source: 'c3', target: 'sa' }, { source: 'c5', target: 'sa' },
+            { source: 'sa', target: 'rwsa' },
+            { source: 'rwsa', target: 'fsip' },
+            { source: 'fsip', target: 'ar' }, { source: 'fsip', target: 'sip' }, { source: 'fsip', target: 'fip' }, { source: 'eor', target: 'ar' }, { source: 'sip', target: 'pom' },
+            { source: 'pom', target: 'acq' },
+            { source: 'acq', target: 'ctc' },
+            { source: 'ctc', target: 'final' },
+            { source: 'int_lra', target: 'i4' }, { source: 'int_lra', target: 'i6' }, { source: 'int_jctb', target: 'i2' }, { source: 'int_jctb', target: 'i0' },
+            { source: 'int_coa', target: 'p1' }, { source: 'int_wargame', target: 'a2' }, { source: 'int_wargame', target: 'a3' }, { source: 'int_ms_params', target: 'cross' },
+            { source: 'int_me', target: 'met' }, { source: 'int_sig', target: 'ig' }, { source: 'int_modules', target: 'crl' }, { source: 'int_cert', target: 'idot' },
+            { source: 'int_cert', target: 'sdd' }, { source: 'int_volt', target: 'sa' }, { source: 'int_volt', target: 'c1' }, { source: 'int_ppp', target: 'fsip' },
+            { source: 'int_cip', target: 'sip' }, { source: 'int_imd', target: 'acq' }, { source: 'int_imd', target: 'final' }, { source: 'int_lmdp', target: 'ctc' }
+        ];
+ 
+        const Icon = React.memo(({ name, className, style }) => {
+            const iconRef = React.useRef(null);
+            React.useEffect(() => {
+                if (iconRef.current && window.lucide) {
+                    const kebabName = name.replace(/([a-z0-9]|(?=[A-Z]))([A-Z])/g, '$1-$2').toLowerCase().replace(/^-/, '');
+                    iconRef.current.innerHTML = `<i data-lucide="${kebabName}" class="${className}"></i>`;
+                    window.lucide.createIcons({ root: iconRef.current, attrs: { 'stroke-width': 2 } });
+                }
+            }, [name, className]);
+            return <span ref={iconRef} className="inline-flex shrink-0" style={style} />;
+        });
+ 
+        const getBranchIcon = (branchName) => {
+            switch(branchName) {
+                case 'LRAB': return 'Telescope';
+                case 'WPB': return 'Map';
+                case 'GTB': return 'Globe';
+                default: return 'Cpu';
+            }
+        };
+ 
+        const Tag = ({ children, tone = 'neutral', iconName = null }) => {
+            if (tone === 'decision') {
+                return (
+                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#f5d76e]">
+                        <span aria-hidden="true" className="text-[11px] leading-none">◇</span>
+                        <span>{children}</span>
+                    </span>
+                );
+            }
+            let toneClass = tone === 'intel' ? 'border-[#ef4444]/60 text-[#fca5a5] bg-[#2a1111]' : 'border-[#3f3f4e] text-gray-300 bg-[#1a1a24]';
+            return (
+                <span className={`inline-flex items-center gap-1.5 border px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${toneClass}`}>
+                    {iconName && <Icon name={iconName} className="w-3 h-3" />}
+                    <span>{children}</span>
+                </span>
+            );
+        };
+ 
+        const Field = ({ label, value, tone = 'gold' }) => {
+            if (!value) return null;
+            const labelColor = tone === 'red' ? 'text-[#fca5a5]' : 'text-[#d4af37]';
+            return (
+                <div>
+                    <span className={`popover-field-label ${labelColor}`}>{label}</span>
+                    <span className="text-gray-300 leading-snug block text-[11px]">{value}</span>
+                </div>
+            );
+        };
+ 
+        const Toggle = ({ label, checked, onChange }) => (
+            <label className="flex items-center justify-between cursor-pointer group py-1">
+                <span className="text-[10px] font-bold uppercase tracking-widest text-[#8b8b9f] group-hover:text-white transition-colors">{label}</span>
+                <div className="relative inline-block w-8 h-4">
+                    <input type="checkbox" className="toggle-checkbox absolute block w-4 h-4 rounded-full bg-white border-2 border-gray-600 appearance-none cursor-pointer transition-all duration-300 z-10" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+                    <div className="toggle-label block overflow-hidden h-4 rounded-full bg-[#1a1a24] border border-[#3f3f4e] cursor-pointer transition-all duration-300"></div>
+                </div>
+            </label>
+        );
+        const DagreGraph = ({ 
+            nodes, edges, groups = [], activePhase, onPhaseChange, phaseFocusRequest, 
+            onProcessScrollPosition, selectedNode, onNodeSelect, 
+            showIntel, onToggleIntel, showLanes, onToggleLanes, showMinimap, onToggleMinimap 
+        }) => {
+            const [layout, setLayout] = React.useState({ nodes: [], edges: [], clusters: [], width: 0, height: 0, extraLeftPadding: 0 });
+            const [scrollLeft, setScrollLeft] = React.useState(0);
+            const [hoveredNodeId, setHoveredNodeId] = React.useState(null);
+            const [isDragging, setIsDragging] = React.useState(false);
+            const [startX, setStartX] = React.useState(0);
+            const [scrollLeftState, setScrollLeftState] = React.useState(0);
+            
+            const [isKeyOpen, setIsKeyOpen] = React.useState(false);
+            const [isOverlaysOpen, setIsOverlaysOpen] = React.useState(false);
+            const [legendInfoType, setLegendInfoType] = React.useState(null);
+            
+            const containerRef = React.useRef(null);
+            const [containerWidth, setContainerWidth] = React.useState(0);
+ 
+            const PORTFOLIO_LABEL_GUTTER = 202;
+            const PORTFOLIO_LABELS = ['Intelligence', 'Fires & Maneuver', 'Logistics & Sustainment', 'Command & Control', 'Information', 'Protection', 'Aviation', 'Maritime Exp. Warfare'];
+ 
+            const INTEL_NODE_Y = 24; 
+            const INTEL_LANE_Y = 45; 
+            const MAIN_CONTENT_TOP = 121; 
+ 
+            React.useEffect(() => {
+                if (containerRef.current) {
+                    setContainerWidth(containerRef.current.clientWidth);
+                    const handleResize = () => setContainerWidth(containerRef.current?.clientWidth || 0);
+                    window.addEventListener('resize', handleResize);
+                    return () => window.removeEventListener('resize', handleResize);
+                }
+            }, [layout.width]);
+ 
+            React.useEffect(() => {
+                const closePopover = () => onNodeSelect(null);
+                const timeoutId = setTimeout(() => document.addEventListener('click', closePopover), 0);
+                return () => {
+                    clearTimeout(timeoutId);
+                    document.removeEventListener('click', closePopover);
+                };
+            }, [selectedNode, onNodeSelect]);
+ 
+            React.useEffect(() => {
+                const nodeById = Object.fromEntries(nodes.map(n => [n.id, n]));
+                const mainNodes = nodes.filter(n => n.type !== 'intel');
+                const intelNodesRaw = nodes.filter(n => n.type === 'intel');
+                const mainEdges = edges.filter(e => nodeById[e.source]?.type !== 'intel' && nodeById[e.target]?.type !== 'intel');
+                const intelEdges = edges.filter(e => nodeById[e.source]?.type === 'intel' || nodeById[e.target]?.type === 'intel');
+ 
+                const g = new dagre.graphlib.Graph({ compound: true });
+                g.setGraph({ rankdir: 'LR', align: 'UL', nodesep: 10, edgesep: 15, ranksep: 40, marginx: 16, marginy: 20 });
+                g.setDefaultEdgeLabel(() => ({}));
+ 
+                groups.forEach(grp => g.setNode(grp.id, { label: grp.label }));
+                groups.forEach(grp => { if (grp.parent) g.setParent(grp.id, grp.parent); });
+ 
+                mainNodes.forEach(n => {
+                    g.setNode(n.id, { width: getDynamicWidth(n.label), height: NODE_HEIGHT, ...n });
+                    if (n.parent) g.setParent(n.id, n.parent);
+                });
+ 
+                mainEdges.forEach(e => g.setEdge(e.source, e.target, { minlen: e.minlen || 1, weight: e.weight || 1 }));
+                dagre.layout(g);
+ 
+                const widthMap = {};
+                g.nodes().forEach(v => {
+                    const node = g.node(v);
+                    if (node && !g.children(v).length) {
+                        const approxX = Math.round(node.x / 20) * 20;
+                        const key = `${node.parent || 'none'}_${node.type}_${approxX}`;
+                        if (!widthMap[key] || node.width > widthMap[key]) widthMap[key] = node.width;
+                    }
+                });
+                g.nodes().forEach(v => {
+                    const node = g.node(v);
+                    if (node && !g.children(v).length) {
+                        const approxX = Math.round(node.x / 20) * 20;
+                        const key = `${node.parent || 'none'}_${node.type}_${approxX}`;
+                        node.width = widthMap[key];
+                        g.setNode(v, node);
+                    }
+                });
+ 
+                dagre.layout(g);
+ 
+                let globalMinY = Infinity;
+                g.nodes().forEach(v => {
+                    const node = g.node(v);
+                    if (node) {
+                        const topEdge = node.y - (node.height || 0) / 2;
+                        if (topEdge < globalMinY) globalMinY = topEdge;
+                    }
+                });
+ 
+                let shiftY = 0;
+                if (globalMinY < MAIN_CONTENT_TOP) shiftY = MAIN_CONTENT_TOP - globalMinY;
+                if (shiftY > 0) {
+                    g.nodes().forEach(v => { const n = g.node(v); if (n) n.y += shiftY; });
+                    g.edges().forEach(e => {
+                        const ed = g.edge(e);
+                        if (ed && ed.points) ed.points.forEach(p => p.y += shiftY);
+                    });
+                }
+ 
+                const moveSubtreeY = (groupId, dy) => {
+                    const moveOne = (id) => {
+                        const n = g.node(id);
+                        if (n) n.y += dy;
+                        g.children(id).forEach(childId => moveOne(childId));
+                    };
+                    moveOne(groupId);
+                };
+ 
+                const guidanceCluster = g.node('group_guidance');
+                const environmentCluster = g.node('group_env');
+                if (guidanceCluster && environmentCluster && guidanceCluster.y > environmentCluster.y) {
+                    const guidanceDy = environmentCluster.y - guidanceCluster.y;
+                    const environmentDy = guidanceCluster.y - environmentCluster.y;
+                    moveSubtreeY('group_guidance', guidanceDy);
+                    moveSubtreeY('group_env', environmentDy);
+                }
+ 
+                const alignNodeYToAnchor = (nodeId, anchorId) => {
+                    const node = g.node(nodeId);
+                    const anchor = g.node(anchorId);
+                    if (!node || !anchor) return;
+                    node.y = anchor.y;
+                    g.setNode(nodeId, node);
+                };
+ 
+                [['met', 'cross'], ['idot', 'gl'], ['ctc', 'acq'], ['final', 'ctc']].forEach(([nodeId, anchorId]) => alignNodeYToAnchor(nodeId, anchorId));
+ 
+                const layoutNodes = [];
+                const layoutClusters = [];
+                g.nodes().forEach(v => {
+                    const node = g.node(v);
+                    if (g.children(v).length > 0) layoutClusters.push({ id: v, ...node });
+                    else layoutNodes.push({ id: v, ...node });
+                });
+ 
+                const intelLayoutNodes = intelNodesRaw.map(n => {
+                    const width = getDynamicWidth(n.label);
+                    const connectedEdges = intelEdges.filter(e => e.source === n.id && g.node(e.target));
+                    const targetNodes = connectedEdges.map(e => g.node(e.target)).filter(Boolean);
+                    
+                    let initialX = 140 + (n.phase * 260); // Fallback position
+                    
+                    if (targetNodes.length > 0) {
+                        // Find the target shape furthest to the left
+                        const leftmostTarget = targetNodes.reduce((prev, current) => (prev.x < current.x) ? prev : current);
+                        
+                        // Calculate the absolute left-most edge of that leftmost shape
+                        const leftEdgeOfTarget = leftmostTarget.x - (leftmostTarget.width / 2);
+                        
+                        // Set center of Intel node exactly 20px left of that edge
+                        initialX = leftEdgeOfTarget - 20;
+                    }
+ 
+                    return { ...n, width, height: NODE_HEIGHT, x: initialX, y: INTEL_NODE_Y };
+                }).sort((a, b) => a.x - b.x);
+ 
+                const intelGap = 16; 
+                
+                for (let i = intelLayoutNodes.length - 2; i >= 0; i--) {
+                    const rightNode = intelLayoutNodes[i + 1];
+                    const cur = intelLayoutNodes[i];
+                    const maxX = rightNode.x - (rightNode.width / 2) - intelGap - (cur.width / 2);
+                    if (cur.x > maxX) cur.x = maxX;
+                }
+ 
+                // --- PROPER SAFE PADDING LOGIC ---
+                let minGraphX = Infinity;
+                intelLayoutNodes.forEach(n => {
+                    const leftEdge = n.x - (n.width / 2);
+                    if (leftEdge < minGraphX) minGraphX = leftEdge;
+                });
+                g.nodes().forEach(v => {
+                    const node = g.node(v);
+                    if (node && !g.children(v).length) {
+                        const leftEdge = node.x - (node.width / 2);
+                        if (leftEdge < minGraphX) minGraphX = leftEdge;
+                    }
+                });
+                
+                // Shrunk the forced gap from 50px to 12px
+                const extraLeftPadding = minGraphX < 12 ? 12 - minGraphX : 0;
+ 
+                // --- END SAFE PADDING LOGIC ---
+ 
+                layoutNodes.push(...intelLayoutNodes);
+                layoutClusters.sort((a, b) => (b.width * b.height) - (a.width * a.height));
+ 
+                const mainLayoutEdges = g.edges().map(e => {
+                    const edgeObj = g.edge(e);
+                    return { ...e, points: edgeObj.points, sourceNode: g.node(e.v), targetNode: g.node(e.w), invisible: edgeObj.invisible };
+                }).filter(e => !e.invisible);
+ 
+                const intelNodeById = Object.fromEntries(intelLayoutNodes.map(n => [n.id, n]));
+                const intelLayoutEdges = intelEdges.map(e => ({
+                    v: e.source, w: e.target,
+                    points: [{ x: intelNodeById[e.source]?.x || 0, y: INTEL_NODE_Y }],
+                    sourceNode: intelNodeById[e.source], targetNode: g.node(e.target), invisible: false
+                })).filter(e => e.sourceNode && e.targetNode);
+ 
+                const layoutEdges = [...mainLayoutEdges, ...intelLayoutEdges];
+                const width = Math.max(...layoutNodes.map(n => n.x + (n.width / 2))) + 60;
+                const height = Math.max(...layoutNodes.map(n => n.y + (n.height / 2)), ...layoutClusters.map(c => c.y + (c.height / 2))) + 60;
+ 
+                setLayout({ nodes: layoutNodes, edges: layoutEdges, clusters: layoutClusters, width, height, extraLeftPadding });
+ 
+            }, [nodes, edges, groups]);
+ 
+            // The Effective Gutter applies our extra padding dynamically!
+            const EFFECTIVE_GUTTER = PORTFOLIO_LABEL_GUTTER + (layout.extraLeftPadding || 0);
+ 
+            React.useEffect(() => {
+                if (!phaseFocusRequest || !containerRef.current || layout.nodes.length === 0) return;
+                
+                // Override for the first phase: Always snap fully to the absolute left edge
+                if (phaseFocusRequest.phase === 0) {
+                    containerRef.current.scrollTo({ left: 0, behavior: 'smooth' });
+                    return;
+                }
+ 
+                const focusNodes = layout.nodes.filter(n => n.phase === phaseFocusRequest.phase && n.type !== 'intel');
+                if (focusNodes.length > 0) {
+                    const minX = Math.min(...focusNodes.map(n => EFFECTIVE_GUTTER + n.x - n.width / 2));
+                    containerRef.current.scrollTo({ left: Math.max(0, minX - 100), behavior: 'smooth' });
+                }
+            }, [phaseFocusRequest, layout]);
+ 
+            const handleMouseDown = (e) => {
+                setIsDragging(true);
+                setStartX(e.pageX - containerRef.current.offsetLeft);
+                setScrollLeftState(containerRef.current.scrollLeft);
+            };
+            const handleMouseLeave = () => setIsDragging(false);
+            const handleMouseUp = () => setIsDragging(false);
+            const handleMouseMove = (e) => {
+                if (!isDragging) return;
+                e.preventDefault();
+                const x = e.pageX - containerRef.current.offsetLeft;
+                containerRef.current.scrollLeft = scrollLeftState - ((x - startX) * 1.5);
+            };
+ 
+            const handleGraphScroll = (e) => {
+                const current = e.currentTarget;
+                const nextScrollLeft = current.scrollLeft;
+                setScrollLeft(nextScrollLeft);
+                if (onProcessScrollPosition) onProcessScrollPosition(nextScrollLeft);
+                if (!onPhaseChange || layout.nodes.length === 0) return;
+ 
+                if (current.scrollWidth - current.clientWidth - nextScrollLeft <= 40) {
+                    if (activePhase !== phases.length - 1) onPhaseChange(phases.length - 1);
+                    return;
+                }
+ 
+                const centerX = nextScrollLeft + current.clientWidth / 2 - EFFECTIVE_GUTTER;
+                const phaseRanges = phases.map((_, idx) => {
+                    const phaseNodes = layout.nodes.filter(n => n.phase === idx && n.type !== 'intel');
+                    if (phaseNodes.length === 0) return null;
+                    const minX = Math.min(...phaseNodes.map(n => n.x - n.width / 2));
+                    const maxX = Math.max(...phaseNodes.map(n => n.x + n.width / 2));
+                    return { idx, minX, maxX, center: (minX + maxX) / 2 };
+                }).filter(Boolean);
+ 
+                if (phaseRanges.length === 0) return;
+                let best = phaseRanges[0];
+                let bestScore = Infinity;
+                phaseRanges.forEach(range => {
+                    const insideScore = centerX >= range.minX - 80 && centerX <= range.maxX + 80 ? 0 : Math.min(Math.abs(centerX - range.minX), Math.abs(centerX - range.maxX));
+                    const centerScore = Math.abs(centerX - range.center) * 0.001;
+                    const score = insideScore + centerScore;
+                    if (score < bestScore) { best = range; bestScore = score; }
+                });
+                if (best && best.idx !== activePhase) onPhaseChange(best.idx);
+            };
+ 
+            const baseContainerHeight = layout.height > 0 ? layout.height + 0 : 500;
+            const finalContainerHeight = showIntel ? baseContainerHeight : baseContainerHeight - INTEL_LANE_Y;
+ 
+            // Updated width logic
+            const graphContentWidth = (layout.width || 0) + EFFECTIVE_GUTTER;
+            const laneStripWidth = Math.max(graphContentWidth, 2000);
+            const laneStripHeight = Math.max((layout.height || 400) - INTEL_LANE_Y - 60, 120);
+ 
+            const minimapWidth = 360; 
+            const minimapScale = laneStripWidth > 0 ? minimapWidth / laneStripWidth : 0;
+            const minimapHeight = layout.height > 0 ? layout.height * minimapScale : 0;
+            const viewportLeft = scrollLeft * minimapScale;
+            const viewportWidth = containerWidth > 0 ? containerWidth * minimapScale : 0;
+ 
+            const handleMinimapClick = (e) => {
+                if (!containerRef.current || !laneStripWidth) return;
+                const rect = e.currentTarget.getBoundingClientRect();
+                const clickX = e.clientX - rect.left;
+                const targetScroll = (clickX / minimapScale) - (containerWidth / 2);
+                containerRef.current.scrollTo({ left: Math.max(0, targetScroll), behavior: 'smooth' });
+            };
+ 
+            const LEGEND_ORDER = ['intel', 'foundation', 'proc', 'artifact', 'out', 'pathway', 'final'];
+            const LEGEND_DESCRIPTIONS = {
+                intel: 'Analytic, threat, or evidence-support node that answers intelligence questions and informs assumptions, trades, or risk framing.',
+                foundation: 'Input or baseline node that frames the process before a formal transformation, analysis, or decision step occurs.',
+                proc: 'Activity node that transforms inputs into a decision, artifact, output, or pathway selection.',
+                artifact: 'Structured product, architecture, plan, directive, or data object used by the lifecycle as a reference or handoff.',
+                out: 'Result node produced by the process and used to trigger, inform, or hand off to the next lifecycle function.',
+                pathway: 'Execution route selected to move a need, solution, or investment through the enterprise.',
+                final: 'End-state delivery node representing fielded and operationalized capability.'
+            };
+            const LEGEND_PANEL_WIDTH = getDynamicWidth('Foundation') + 44; 
+            const LEGEND_INFO_WIDTH = 140;
+ 
+            return (
+                <div className="relative w-full bg-[#0a0a0c] border border-usmc-border/50 rounded shadow-2xl select-none blueprint-bg">
+                    
+                    <div 
+                        ref={containerRef} 
+                        className={`w-full overflow-x-auto overflow-y-hidden relative scrollbar-hide ${isDragging ? 'grab-cursor active' : 'grab-cursor'}`} 
+                        onScroll={handleGraphScroll}
+                        onMouseDown={handleMouseDown}
+                        onMouseLeave={handleMouseLeave}
+                        onMouseUp={handleMouseUp}
+                        onMouseMove={handleMouseMove}
+                        style={{ height: `${finalContainerHeight}px`, transition: 'height 0.3s cubic-bezier(0.4, 0, 0.2, 1)' }}
+                    >
+                        <div className="relative" style={{ marginTop: showIntel ? '0px' : `-${INTEL_LANE_Y}px`, transition: 'margin-top 0.3s cubic-bezier(0.4, 0, 0.2, 1)', minWidth: '100%' }}>
+                            
+                            <div className="flow-lane-strip" style={{ top: INTEL_LANE_Y, width: laneStripWidth, height: laneStripHeight, opacity: showLanes ? 1 : 0 }}>
+                                {Array.from({ length: 8 }).map((_, idx) => (
+                                    <div key={idx} className="flow-lane-band">
+                                        <div className="flow-lane-divider" />
+                                    </div>
+                                ))}
+                            </div>
+                            
+                            <div className={`intel-header-fill ${!showIntel ? 'intel-hidden' : ''}`} style={{ top: 0, width: laneStripWidth, height: INTEL_LANE_Y, position: 'absolute', pointerEvents: 'none' }} />
+                            <div className={`intel-red-line ${!showIntel ? 'intel-hidden' : ''}`} style={{ top: INTEL_LANE_Y - 1, width: laneStripWidth, position: 'absolute', borderTop: '1px solid rgba(200,68,68,0.6)', zIndex: 50 }} />
+ 
+                            <svg className="absolute top-0 pointer-events-none z-30 overflow-visible" style={{ left: EFFECTIVE_GUTTER, width: layout.width > 0 ? layout.width : '100%', height: layout.height > 0 ? layout.height : '100%' }}>
+                                <defs>
+                                    <marker id="arrow-std-dim" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+                                        <path d="M 0 0 L 10 5 L 0 10 z" fill="#3f3f4e" />
+                                    </marker>
+                                    <marker id="arrow-std-active" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse">
+                                        <path d="M 0 0 L 10 5 L 0 10 z" fill="#a8a29e" />
+                                    </marker>
+                                    <marker id="diamond-int-dim" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                                        <path d="M 0 5 L 5 0 L 10 5 L 5 10 z" fill="#450a0a" />
+                                    </marker>
+                                    <marker id="diamond-int-active" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                                        <path d="M 0 5 L 5 0 L 10 5 L 5 10 z" fill="#7f1d1d" />
+                                    </marker>
+                                    <marker id="diamond-int-hover" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                                        <path d="M 0 5 L 5 0 L 10 5 L 5 10 z" fill="#ef4444" />
+                                    </marker>
+                                </defs>
+                                {layout.edges.map((edge, i) => {
+                                    const isIntel = edge.sourceNode.type === 'intel';
+                                    const isActive = edge.sourceNode.phase === activePhase;
+                                    const isHovered = hoveredNodeId && (edge.sourceNode.id === hoveredNodeId || edge.targetNode.id === hoveredNodeId);
+                                    
+                                    let edgeClass = 'edge-path edge-standard';
+                                    let marker = 'url(#arrow-std-dim)';
+                                    
+                                    if (isIntel) {
+                                        edgeClass = isHovered ? 'edge-path edge-hover-intel' : (isActive ? 'edge-path edge-intel-active' : 'edge-path edge-intel');
+                                        marker = isHovered ? 'url(#diamond-int-hover)' : (isActive ? 'url(#diamond-int-active)' : 'url(#diamond-int-dim)');
+                                    } else {
+                                        if (isHovered) { edgeClass = 'edge-path edge-hover-std'; marker = 'url(#arrow-std-active)'; } 
+                                        else if (isActive) { edgeClass = 'edge-path edge-active'; marker = 'url(#arrow-std-active)'; }
+                                    }
+                                    return <path key={i} d={renderPath(edge.points, edge.sourceNode, edge.targetNode)} className={`${edgeClass} ${isIntel && !showIntel ? 'intel-hidden' : ''}`} markerEnd={marker} />;
+                                })}
+                            </svg>
+ 
+                            <div style={{ width: graphContentWidth, height: layout.height, position: 'relative' }}>
+                                
+                                <div className={`portfolio-label-column ${!showIntel ? 'intel-hidden' : ''}`} style={{ top: 0, width: PORTFOLIO_LABEL_GUTTER, height: INTEL_LANE_Y, zIndex: 45 }}>
+                                    {/* Inline height overrides the 12.5% so it fills the Intel Lane */}
+                                    <div className="portfolio-label-row" style={{ height: '100%', borderBottom: 'none' }}>
+                                        {/* Removed the extra pl-2 so it perfectly flush-aligns with labels below */}
+                                        <span className="text-[#ef4444] font-bold">Intelligence Support</span>
+                                        <Icon name="ChevronsRight" className="w-3.5 h-3.5 opacity-50 ml-2 text-[#ef4444]" />
+                                    </div>
+                                </div>
+ 
+                                <div className="portfolio-label-column" style={{ top: showIntel ? INTEL_LANE_Y : 0, width: PORTFOLIO_LABEL_GUTTER, height: laneStripHeight, opacity: showLanes ? 1 : 0, pointerEvents: showLanes ? 'auto' : 'none' }}>
+                                    <div className="portfolio-label-title">Capability Portfolios</div>
+                                    {PORTFOLIO_LABELS.map((label, idx) => (
+                                        <div key={idx} className="portfolio-label-row">
+                                            <span>{label}</span>
+                                            <Icon name="ChevronsRight" className="w-3.5 h-3.5 opacity-50 ml-2 text-gray-400" />
+                                        </div>
+                                    ))}
+                                </div>
+ 
+                                {layout.clusters && layout.clusters.map(cluster => {
+                                    const isNested = groups.find(g => g.id === cluster.id)?.parent;
+                                    const labelClass = isNested ? "cluster-label cluster-label-nested" : "cluster-label cluster-label-top";
+                                    return (
+                                        <div key={cluster.id} className="cluster-box" style={{ left: EFFECTIVE_GUTTER + cluster.x - cluster.width / 2, top: cluster.y - cluster.height / 2, width: cluster.width, height: cluster.height }}>
+                                            <span className={labelClass}>{cluster.label}</span>
+                                        </div>
+                                    );
+                                })}
+                                
+                                {layout.nodes.map(node => {
+                                    const theme = getNodeTheme(node.type);
+                                    const isFocusedPhase = node.phase === activePhase;
+                                    const isSelected = selectedNode?.id === node.id;
+                                    const stateClass = isSelected ? 'node-active' : (isFocusedPhase ? '' : 'type-inactive');
+                                    return (
+                                        <div
+                                            key={node.id}
+                                            className={`node-base ${theme.class} ${stateClass} ${node.type === 'intel' && !showIntel ? 'intel-hidden' : ''}`}
+                                            style={{ left: EFFECTIVE_GUTTER + node.x - node.width / 2, top: node.y - node.height / 2, width: node.width, height: node.height }}
+                                            onClick={(e) => { e.stopPropagation(); onNodeSelect(node); }}
+                                            onMouseEnter={() => setHoveredNodeId(node.id)}
+                                            onMouseLeave={() => setHoveredNodeId(null)}
+                                        >
+                                            <div className="node-indicator"></div>
+                                            <Icon name={theme.icon} className="node-icon w-3.5 h-3.5" />
+                                            <span className="node-text">{node.label}</span>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        </div>
+                    </div>
+ 
+                    {/* MOVED POPOVER OUTSIDE THE SCROLL DIV SO IT CAN BREAK OUT OF THE PANE! */}
+                    {selectedNode && (() => {
+                        const isIntelNode = selectedNode.type === 'intel';
+                        const phaseLabel = phases[selectedNode.phase]?.title || '[Missing]';
+                        const nodeTypeLabel = getNodeTypeLabel(selectedNode.type);
+                        const popoverLeft = EFFECTIVE_GUTTER + selectedNode.x - scrollLeft;
+                        const popoverTop = selectedNode.y + (selectedNode.height / 2) + 20;
+                        
+                        return (
+                            <div className="popover-tooltip" style={{ left: popoverLeft, top: popoverTop, zIndex: 60, '--node-color': getNodeTheme(selectedNode.type).color }} onClick={(e) => e.stopPropagation()}>
+                                <button onClick={(e) => { e.stopPropagation(); onNodeSelect(null); }} className="absolute top-2 right-2 text-gray-500 hover:text-white transition-colors p-1.5 z-10">
+                                    <Icon name="X" className="w-4 h-4" />
+                                </button>
+                                <div className="flex items-center gap-2 mb-3 border-b border-gray-700 pb-2 pr-6">
+                                    <Icon name={getNodeTheme(selectedNode.type).icon} className="w-4 h-4 text-gray-300" />
+                                    <h4 className="m-0 text-sm font-bold tracking-wide uppercase text-white">{selectedNode.label}</h4>
+                                </div>
+                                <div className="text-xs text-gray-400 space-y-3 font-sans max-h-[330px] overflow-y-auto pr-2 scrollbar-hide">
+                                    <div className="flex flex-wrap gap-2">
+                                        {isIntelNode ? (
+                                            selectedNode.branches?.map(b => <Tag key={b} tone="intel" iconName={getBranchIcon(b)}>{b}</Tag>)
+                                        ) : (
+                                            <>
+                                                <Tag iconName={phases[selectedNode.phase]?.icon}>{phaseLabel}</Tag>
+                                                <Tag iconName={getNodeTheme(selectedNode.type).icon}>{nodeTypeLabel}</Tag>
+                                                {selectedNode.decisionPoint && <Tag tone="decision">Decision Point</Tag>}
+                                            </>
+                                        )}
+                                    </div>
+                                    <div className="space-y-3 pt-1">
+                                        {!isIntelNode && <Field label="Lead" value={selectedNode.lead} tone="gold" />}
+                                        <Field label="Description" value={selectedNode.description} tone="gold" />
+                                        <Field label="Purpose" value={selectedNode.purpose} tone="gold" />
+                                        {isIntelNode && (
+                                            <div className="border-t border-gray-800 pt-3 space-y-3">
+                                                <Field label="Focus Question" value={selectedNode.focusQuestion} tone="red" />
+                                            </div>
+                                        )}
+                                    </div>
+                                </div>
+                            </div>
+                        );
+                    })()}
+ 
+                    <div className="absolute bottom-4 left-4 z-50 pointer-events-none" style={{ opacity: showMinimap && layout.width > 0 ? 1 : 0, transition: 'opacity 0.3s ease' }}>
+ 
+                        <div className="minimap-container" style={{ height: minimapHeight, width: minimapWidth }} onClick={handleMinimapClick}>
+                            {layout.nodes.map(n => (
+                                <div 
+                                    key={`mini-${n.id}`} 
+                                    className={`minimap-node ${n.type === 'intel' ? 'minimap-node-intel' : ''} ${n.type === 'intel' && !showIntel ? 'intel-hidden' : ''}`}
+                                    style={{ left: (EFFECTIVE_GUTTER + n.x - n.width / 2) * minimapScale, top: (n.y - n.height / 2) * minimapScale, width: Math.max(n.width * minimapScale, 2), height: Math.max(n.height * minimapScale, 2) }}
+                                />
+                            ))}
+                            <div className="minimap-viewport" style={{ left: viewportLeft, width: viewportWidth }} />
+                        </div>
+                    </div>
+ 
+                    {/* LAYER 5: INDEPENDENT CONTROL DRAWERS */}
+                    <div className="absolute top-4 right-0 z-50 flex flex-col gap-[5px] pointer-events-none overflow-hidden" style={{ width: LEGEND_PANEL_WIDTH + LEGEND_INFO_WIDTH + 44 }} onClick={(e) => e.stopPropagation()}>
+                        
+                        {/* Drawer 1: Overlays (NOW TOP DRAWER) */}
+                        <div className="flex items-start justify-end pointer-events-none relative">
+                            <div className="flex items-stretch pointer-events-none relative" style={{ transform: isOverlaysOpen ? 'translateX(0)' : `translateX(210px)`, transition: 'transform 0.3s cubic-bezier(0.4, 0, 0.2, 1)' }}>
+                                <button onClick={() => setIsOverlaysOpen(!isOverlaysOpen)} className="pointer-events-auto bg-[#121216] border border-[#3f3f4e] border-r-0 rounded-l-md w-[28px] flex items-center justify-center transition-all z-30 shadow-[-4px_4px_10px_rgba(0,0,0,0.5)]" style={{ marginRight: '-1px' }}>
+                                    {isOverlaysOpen ? <Icon name="ChevronRight" className="w-4 h-4 text-gray-400" /> : <span className="text-[10px] font-bold tracking-widest uppercase text-gray-400 hover:text-white" style={{ writingMode: 'vertical-rl', transform: 'rotate(180deg)' }}>Overlays</span>}
+                                </button>
+                                <div className="bg-[#121216] border border-[#3f3f4e] border-r-0 p-2.5 shadow-2xl flex flex-col justify-center pointer-events-auto relative z-20" style={{ width: 210 }}>
+                                    <div className="space-y-0.5">
+                                        <Toggle label="Intel Support Overlay" checked={showIntel} onChange={onToggleIntel} />
+                                        <div className="h-px bg-[#3f3f4e]/40 w-full my-1" />
+                                        <Toggle label="Capability Portfolios" checked={showLanes} onChange={onToggleLanes} />
+                                        <div className="h-px bg-[#3f3f4e]/40 w-full my-1" />
+                                        <Toggle label="Minimap" checked={showMinimap} onChange={onToggleMinimap} />
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+ 
+                        {/* Drawer 2: Key (NOW BOTTOM DRAWER) */}
+                        <div className="flex items-start justify-end pointer-events-none relative">
+                            <div className="flex items-start pointer-events-none relative" style={{ transform: isKeyOpen ? 'translateX(0)' : `translateX(${LEGEND_PANEL_WIDTH}px)`, transition: 'transform 0.3s cubic-bezier(0.4, 0, 0.2, 1)' }}>
+                                
+                                {/* Tab top-aligned via items-start */}
+                                <button onClick={() => { const nextOpen = !isKeyOpen; setIsKeyOpen(nextOpen); if (!nextOpen) setLegendInfoType(null); }} className="pointer-events-auto bg-[#121216] border border-[#3f3f4e] border-r-0 rounded-l-md h-[60px] w-[28px] flex items-center justify-center transition-all z-30 shadow-[-4px_4px_10px_rgba(0,0,0,0.5)]" style={{ marginRight: '-1px' }}>
+                                    {isKeyOpen ? <Icon name="ChevronRight" className="w-4 h-4 text-gray-400" /> : <span className="text-[10px] font-bold tracking-widest uppercase text-gray-400 hover:text-white" style={{ writingMode: 'vertical-rl', transform: 'rotate(180deg)' }}>Key</span>}
+                                </button>
+ 
+                                {/* Sub-drawer / Popout: starts below the 60px tab */}
+                                <div className="absolute bg-[#121216] border border-[#3f3f4e] rounded-l-md rounded-r-none p-3 shadow-2xl pointer-events-auto" style={{ width: LEGEND_INFO_WIDTH, top: '65px', bottom: '5px', right: `${LEGEND_PANEL_WIDTH - 1}px`, transform: legendInfoType ? 'translateX(0)' : `translateX(${LEGEND_INFO_WIDTH}px)`, transition: 'transform 0.3s cubic-bezier(0.4, 0, 0.2, 1)', zIndex: 10 }}>
+                                    {legendInfoType ? (
+                                        <div className="h-full flex flex-col">
+                                            <div className="flex items-center gap-1.5 mb-2 border-b border-[#3f3f4e]/50 pb-2">
+                                                <Icon name={NODE_THEMES[legendInfoType].icon} className="w-3.5 h-3.5" style={{ color: NODE_THEMES[legendInfoType].color }} />
+                                                <span className="text-[10px] font-bold uppercase tracking-wider text-white truncate">{NODE_TYPE_LABELS[legendInfoType]}</span>
+                                            </div>
+                                            <p className="text-[10px] leading-relaxed text-gray-400 m-0 overflow-y-auto pr-1">{LEGEND_DESCRIPTIONS[legendInfoType]}</p>
+                                        </div>
+                                    ) : (
+                                        <div className="h-full flex items-center justify-center text-center text-[10px] leading-relaxed text-gray-600 uppercase tracking-wider">Select type</div>
+                                    )}
+                                </div>
+ 
+                                <div className="bg-[#121216] border border-[#3f3f4e] border-r-0 p-3 shadow-2xl pointer-events-auto relative z-20" style={{ width: LEGEND_PANEL_WIDTH }}>
+                                    <h4 className="text-[10px] font-bold uppercase tracking-widest text-[#8b8b9f] mb-3 border-b border-[#3f3f4e]/60 pb-1.5 px-1">Taxonomy Key</h4>
+                                    <div className="space-y-1.5 mt-2">
+                                        {LEGEND_ORDER.map(type => {
+                                            const theme = NODE_THEMES[type];
+                                            const isLegendSelected = legendInfoType === type;
+                                            return (
+                                                <React.Fragment key={type}>
+                                                    <div className={`node-base legend-node ${theme.class} ${isLegendSelected ? 'node-active' : ''}`} style={{ position: 'relative', width: '100%', height: '26px', padding: '0 8px', margin: '3px 0', marginBottom: type === 'intel' ? '0px' : undefined }} onClick={(e) => { e.stopPropagation(); e.currentTarget.blur(); setLegendInfoType(isLegendSelected ? null : type); }}>
+                                                        <div className="node-indicator"></div><Icon name={theme.icon} className="node-icon w-3 h-3" style={{ left: '10px' }} />
+                                                        <div className="w-full flex items-center justify-center"><span className="node-text m-0 pl-2 text-[10px]">{NODE_TYPE_LABELS[type]}</span></div>
+                                                    </div>
+                                                    {type === 'intel' && <div className="mx-auto my-2 h-px bg-[#8b8b9f]/45" style={{ width: '56%' }} />}
+                                                </React.Fragment>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+ 
+ 
+ 
+        const FunctionLayer = ({ selectedNode }) => {
+            if (!selectedNode) {
+                return (
+                    <div className="function-layer-panel flex flex-col border-t-2 border-transparent">
+                        <div className="function-layer-header"><span className="layer-title">Function Layer</span></div>
+                        <div className="function-layer-body flex items-center justify-center bg-[#0a0a0c]">
+                            <span className="text-[#3f3f4e] text-xs font-mono font-bold tracking-widest uppercase">[ No Node Selected - Content Cleared ]</span>
+                        </div>
+                    </div>
+                );
+            }
+            const mockXml = `<MissionDataNode id="${selectedNode.id}" sys_phase="${selectedNode.phase}">
+  <Taxonomy class="${selectedNode.type}">
+    <LeadSponsor>${selectedNode.lead || 'UNASSIGNED'}</LeadSponsor>
+    <DecisionPoint>${selectedNode.decisionPoint ? 'TRUE' : 'FALSE'}</DecisionPoint>
+  </Taxonomy>
+  <Requirements>
+    <Desc>${selectedNode.description}</Desc>
+    <Justification>${selectedNode.purpose}</Justification>
+    ${selectedNode.type === 'intel' ? `<ThreatVector target="${selectedNode.analyticCapability}">
+      <Query>${selectedNode.focusQuestion}</Query>
+    </ThreatVector>` : ''}
+  </Requirements>
+</MissionDataNode>`;
+            return (
+                <div className="function-layer-panel flex flex-col border-t-2" style={{ borderColor: getNodeTheme(selectedNode.type).color }}>
+                    <div className="function-layer-header justify-between">
+                        <span className="layer-title flex items-center gap-2 text-white">
+                            <Icon name={getNodeTheme(selectedNode.type).icon} className="w-4 h-4" style={{ color: getNodeTheme(selectedNode.type).color }} />
+                            {selectedNode.label}
+                        </span>
+                        <span className="text-[10px] uppercase tracking-widest text-[#8b8b9f] font-bold">Data View</span>
+                    </div>
+                    <div className="function-layer-body flex bg-[#0a0a0c] overflow-hidden">
+                        <div className="w-[35%] border-r border-[#3f3f4e]/50 p-4 overflow-y-auto scrollbar-hide">
+                            <h5 className="text-[10px] uppercase text-[#d4af37] font-bold tracking-widest mb-3 border-b border-[#3f3f4e]/50 pb-2">Node Parameters</h5>
+                            <ul className="text-[11px] text-gray-300 space-y-2.5">
+                                <li className="flex justify-between"><strong>System ID:</strong> <span className="font-mono text-[#8b8b9f]">{selectedNode.id}</span></li>
+                                <li className="flex justify-between"><strong>Lifecycle Phase:</strong> <span className="font-mono text-[#8b8b9f]">0{selectedNode.phase}</span></li>
+                                <li className="flex justify-between"><strong>Taxonomy Type:</strong> <span className="font-mono text-[#8b8b9f]">{selectedNode.type}</span></li>
+                                <li className="flex justify-between"><strong>Decision Point:</strong> <span className="font-mono text-[#8b8b9f]">{selectedNode.decisionPoint ? 'TRUE' : 'FALSE'}</span></li>
+                                {selectedNode.analyticCapability && <li className="flex justify-between border-t border-[#3f3f4e]/50 pt-2 mt-2"><strong>Analytic Cap:</strong> <span className="font-mono text-[#ef4444]">{selectedNode.analyticCapability}</span></li>}
+                            </ul>
+                        </div>
+                        <div className="w-[65%] p-4 bg-[#050506] overflow-y-auto scrollbar-hide shadow-inner">
+                            <h5 className="text-[10px] uppercase text-usmc-accent font-bold tracking-widest mb-3 border-b border-[#3f3f4e]/50 pb-2">XML Data Mapping Payload</h5>
+                            <pre className="text-[11px] text-[#8b8b9f] font-mono whitespace-pre-wrap">{mockXml}</pre>
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+ 
+        const App = () => {
+            const [activePhase, setActivePhase] = React.useState(0);
+            const [phaseFocusRequest, setPhaseFocusRequest] = React.useState(null);
+            const [processScrollLeft, setProcessScrollLeft] = React.useState(0);
+            const [selectedNode, setSelectedNode] = React.useState(null);
+            
+            // Layer State Management
+            const [showIntel, setShowIntel] = React.useState(true);
+            const [showLanes, setShowLanes] = React.useState(true);
+            const [showMinimap, setShowMinimap] = React.useState(true);
+ 
+            const selectPhase = (idx) => {
+                setActivePhase(idx);
+                setPhaseFocusRequest({ phase: idx, nonce: Date.now() });
+            };
+ 
+            return (
+                <div className="flex-1 flex flex-col max-w-[1600px] mx-auto w-full p-4 lg:p-6 gap-3">
+                    <header className="flex flex-col lg:flex-row lg:items-start justify-between gap-4 pb-2">
+                        <h1 className="text-4xl font-bold tracking-tight text-white leading-none mt-1">USMC Modernized FDE Capability Lifecycle</h1>
+                        <p className="text-xs text-usmc-muted max-w-2xl lg:text-right leading-relaxed">A modernized Force Development Enterprise process linking the Force Design Blueprint, Campaign of Learning, Mission Engineering, Capability Portfolio Management, resourcing, acquisition, and fielding into an integrated lifecycle for delivering capabilities to the Fleet.</p>
+                    </header>
+                    <div className="layer-title">Interactive Process Map</div>
+                    <div className="flex bg-[#121216] border border-usmc-border/50 rounded shadow-md overflow-hidden">
+                        {phases.map((phase, idx) => {
+                            const isActive = idx === activePhase;
+                            const isPast = idx < activePhase;
+                            let bgClass = 'bg-transparent';
+                            
+                            // CHANGE THE HEX CODE HERE for the active background:
+                            if (isActive) bgClass = 'bg-[#26241b] border-b-2 border-usmc-accent';
+                            
+                            else if (isPast) bgClass = 'bg-transparent border-b-2 border-usmc-red/50';
+                            else bgClass = 'border-b-2 border-transparent';
+                            return (
+                                /* Change the hover hex code here to match your new background! */
+                                <button key={phase.id} onClick={() => selectPhase(idx)} className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 transition-all hover:bg-[#1e1e28]/70 ${bgClass}`}>
+                                    <Icon name={phase.icon} className={`w-3.5 h-3.5 ${isActive ? 'text-usmc-accent' : (isPast ? 'text-usmc-red' : 'text-gray-600')}`} />
+                                    <div className="text-left hidden md:block">
+                                        {/* Reduced text sizes and line heights */}
+                                        <div className={`text-[11px] font-bold uppercase tracking-wider leading-none ${isActive ? 'text-white' : 'text-gray-400'}`}>{phase.title}</div>
+                                        <div className="text-[9px] text-gray-500 font-mono leading-none mt-1">{phase.subtitle}</div>
+                                    </div>
+                                </button>
+                            );
+                        })}
+                    </div>
+                    <div className="w-full pt-1 pb-0 flex items-center justify-center gap-2 text-sm text-gray-400 font-mono">
+                        <Icon name="Info" className="w-4 h-4 text-usmc-accent shrink-0" />
+                        <span className="text-center leading-none mt-0.5">{phases[activePhase].title} Phase: {phases[activePhase].desc}</span>
+                    </div>
+                   
+                    <DagreGraph 
+                        nodes={rawNodes} edges={rawEdges} groups={rawGroups} 
+                        activePhase={activePhase} onPhaseChange={setActivePhase} 
+                        phaseFocusRequest={phaseFocusRequest} onProcessScrollPosition={setProcessScrollLeft}
+                        selectedNode={selectedNode} onNodeSelect={setSelectedNode}
+                        showIntel={showIntel} onToggleIntel={setShowIntel}
+                        showLanes={showLanes} onToggleLanes={setShowLanes}
+                        showMinimap={showMinimap} onToggleMinimap={setShowMinimap}
+                    />
+                    
+                    {/* A clean spacer to allow popovers to drop down freely over the page */}
+                    <div className="w-full h-24"></div>
+                </div>
+            );
+        };
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
